@@ -1,0 +1,42 @@
+import telebot
+import requests
+import os
+
+# Берем ключи из настроек сервера
+TOKEN = os.environ.get("TOKEN")
+GEMINI_KEY = os.environ.get("GEMINI_KEY")
+
+bot = telebot.TeleBot(TOKEN)
+
+@bot.message_handler(commands=['start'])
+def start_message(message):
+    bot.send_message(message.chat.id, f"Привет, {message.from_user.first_name}! Я работаю с облачного сервера 24/7. Спроси меня о чем-нибудь.")
+
+@bot.message_handler(content_types=['text'])
+def ai_message(message):
+    bot.send_chat_action(message.chat.id, 'typing')
+    
+    try:
+        # Идем напрямую в Google (сервер Render это позволяет)
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_KEY}"
+        payload = {
+            "contents": [{
+                "parts": [{"text": message.text}]
+            }]
+        }
+        
+        response = requests.post(url, json=payload, timeout=60)
+        data = response.json()
+        
+        if 'candidates' in data:
+            answer = data['candidates'][0]['content']['parts'][0]['text']
+            bot.send_message(message.chat.id, answer)
+        else:
+            bot.send_message(message.chat.id, "Ошибка от Google. Проверь ключ API.")
+
+    except Exception as e:
+        bot.send_message(message.chat.id, "Произошла ошибка при связи с облаком.")
+        print(f"Ошибка: {e}")
+
+print("Бот запущен на сервере!")
+bot.infinity_polling()
